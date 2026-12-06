@@ -639,31 +639,40 @@ try{
  box([6,6,6],10,4,0,9,3);box([.6,3,2.6],4,10,-9,0,2);box([3,1.2,.8],3,6,9,-1,-2);box([2.5,2.5,2.5],6,3,2,-3,9);
  S.environment=pm.fromScene(es,.04).texture;
 
- // procedural molar
- const geo=new THREE.SphereGeometry(1,180,180),P=geo.attributes.position,v=new THREE.Vector3();
+ // anatomical lower molar: lofted crown + two curved roots
  const sm=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
- const cusps=[[.42,.38],[-.42,.38],[.42,-.38],[-.42,-.38]];
- for(let i=0;i<P.count;i++){
-  v.fromBufferAttribute(P,i);let{x,y,z}=v;
-  x*=1.06;z*=.94;
-  if(y>-.15){
-   const s=sm(.25,.95,y);let h=0;for(const[cx,cz]of cusps)h+=.2*Math.exp(-((x-cx)**2+(z-cz)**2)/.07);
-   h-=.1*(Math.exp(-x*x/.012)+Math.exp(-z*z/.02));y=y*.82+h*s;
-   const neck=1-.1*Math.exp(-((y+.12)**2)/.02);x*=neck;z*=neck;
-  }else{
-   const tt=Math.min(1,(-.15-y)/.85),side=x>=0?1:-1,ax=Math.abs(x)/1.06;
-   const len=1.75*sm(.04,.4,ax)+.12;y=-.12-tt*len;
-   const taper=1-.72*tt,k=sm(0,.4,tt);
-   const rx=side*(.48+(ax-.5)*.8*taper+.32*tt*tt);
-   x=x*(1-k)+rx*k;z=z*(1-k*(1-taper*.7))*(1-.15*tt);
-   const neck=1-.1*Math.exp(-((y+.12)**2)/.02);x*=neck;z*=neck;
-  }
-  P.setXYZ(i,x,y,z);
- }
- geo.computeVertexNormals();geo.translate(0,.45,0);
- const enamel=new THREE.MeshPhysicalMaterial({color:0xf6fbf9,roughness:.16,metalness:0,clearcoat:1,clearcoatRoughness:.06,reflectivity:.6,sheen:new THREE.Color(0x9ff5e6),envMapIntensity:1.25});
+ const SE=(th,n)=>{const c=Math.cos(th),s=Math.sin(th);return[Math.sign(c)*Math.pow(Math.abs(c),2/n),Math.sign(s)*Math.pow(Math.abs(s),2/n)]};
+ const NT=128;
+ function loft(rows){ // rows: array of fn(th)->[x,y,z]
+  const pos=[],idx=[];rows.forEach(f=>{for(let i=0;i<NT;i++)pos.push(...f(i/NT*Math.PI*2))});
+  for(let j=0;j<rows.length-1;j++)for(let i=0;i<NT;i++){const a=j*NT+i,b=j*NT+(i+1)%NT,c=a+NT,d=b+NT;idx.push(a,c,b,b,c,d)}
+  const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g}
+ // crown + root trunk
+ const Y0=-.34,YR=.66,rows=[];
+ const sec=y=>{const k=Math.min(1,Math.max(0,y/YR)),bul=Math.sin(Math.PI*.75*k)**.8;
+  return y<0?{a:.79-.7*(-y),b:.69-.4*(-y),n:2.4}:{a:.79+.2*bul,b:.69+.18*bul,n:2.4+.9*sm(0,.5,k)}};
+ const top=sec(YR);
+ for(let j=0;j<=14;j++){const s=j/14,y=Y0+.16*(1-s*s);rows.push(th=>{const[u,v]=SE(th,2.4);return[u*.55*s,y,v*.55*s]})}
+ for(let j=1;j<=70;j++){const y=Y0+(YR-Y0)*j/70,q=sec(y);rows.push(th=>{const[u,v]=SE(th,q.n);return[u*q.a,y,v*q.b]})}
+ const cusps=[[.5,.42,.2],[-.45,.42,.19],[.5,-.42,.17],[-.45,-.42,.17],[.05,-.62,.1]];
+ for(let j=1;j<=60;j++){const s=1-j/60;rows.push(th=>{const[u0,v0]=SE(th,top.n),u=u0*s,v=v0*s;
+  let h=.13*Math.sqrt(Math.max(0,1-s*s));for(const[cu,cv,ch]of cusps)h+=ch*Math.exp(-((u-cu)**2+(v-cv)**2)/.075);
+  h-=.06*(1-s)*(Math.exp(-u*u/.006)+Math.exp(-v*v/.01));h-=.1*Math.exp(-(u*u+v*v)/.05);
+  return[u*top.a,YR+h,v*top.b]})}
+ const crownG=loft(rows);
+ // roots (mesial / distal), curving distally
+ const root=side=>{const R=[],Ys=.02,Ye=-1.95,M=60;const at=t=>({ax:.4*(1-.68*sm(0,1,t*1.15)),bz:.66*(1-.6*t),xc:side*(.37+.08*t)+.2*t*t,y:Ys+(Ye-Ys)*t});
+  const ring=(p,s,dy)=>th=>{const[u,v]=SE(th,2.3);const gro=1-.16*Math.exp(-(Math.sin(th)**2)/.05)*(1-s*.0);return[p.xc+u*p.ax*s*gro,p.y+dy,v*p.bz*s]};
+  for(let j=0;j<=M;j++)R.push(ring(at(j/M),1,0));
+  const e=at(1);for(let j=1;j<=16;j++){const s=Math.cos(j/16*Math.PI/2);R.push(ring(e,s,-.16*Math.sin(j/16*Math.PI/2)))}
+  return loft(R)};
+ // tint: crown enamel white, roots warm ivory
+ const tint=g=>{const p=g.attributes.position,c=[];const A=new THREE.Color(0xfbfdfc),B=new THREE.Color(0xeadcc4),T=new THREE.Color();
+  for(let i=0;i<p.count;i++){T.copy(A).lerp(B,sm(.05,-.5,p.getY(i)));c.push(T.r,T.g,T.b)}g.setAttribute("color",new THREE.Float32BufferAttribute(c,3));return g};
+ const enamel=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.22,metalness:0,clearcoat:1,clearcoatRoughness:.08,reflectivity:.55,envMapIntensity:1.2});
  const pivot=new THREE.Group(),tooth=new THREE.Group();pivot.add(tooth);S.add(pivot);
- const toothMesh=new THREE.Mesh(geo,enamel);tooth.add(toothMesh);
+ const toothMesh=new THREE.Group();[crownG,root(1),root(-1)].forEach(g=>{g.translate(0,.62,0);toothMesh.add(new THREE.Mesh(tint(g),enamel))});
+ toothMesh.scale.setScalar(.98);toothMesh.rotation.z=-.06;tooth.add(toothMesh);
  // optional GLB (e.g. from Meshy)
  if(C.toothModel){const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js";
   sc.onload=()=>new THREE.GLTFLoader().load(C.toothModel,g=>{const m=g.scene,b=new THREE.Box3().setFromObject(m),sz=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3());
