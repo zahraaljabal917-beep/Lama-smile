@@ -310,9 +310,22 @@ function hudhud(c, st) {
     c.fillStyle = '#120904'; poly(c, [[len * .72, -3.9], [len, 0], [len * .72, 3.9]]);
     c.restore();
   }
+  // explorer scarf (brand blue + gold): two short tails from the knot, fluttering back over the shoulder
+  const ft = (st.tt ?? T) * 9, fl = st.perch ? .4 : 1;
+  for (const [k, ang] of [[1, .55], [0, .25]]) {
+    c.save(); c.translate(24, -12); c.rotate(Math.PI - ang + Math.sin(ft + k * 1.7) * .12 * fl);
+    c.fillStyle = '#06124a'; c.beginPath(); c.moveTo(0, -8); for (let i = 1; i <= 8; i++) { const u = i / 8; c.lineTo(44 * u, -8 + 3 * u + Math.sin(ft * 1.3 + u * 5 + k) * 4 * u * fl); } c.lineTo(48, 4 + Math.sin(ft * 1.3 + 5 + k) * 4 * fl); for (let i = 8; i >= 0; i--) { const u = i / 8; c.lineTo(44 * u, 8 - 3 * u + Math.sin(ft * 1.3 + u * 5 + k) * 4 * u * fl); } c.closePath(); c.fill();
+    c.fillStyle = k ? '#ffc21f' : '#1f5ae0'; c.beginPath(); c.moveTo(0, -6); for (let i = 1; i <= 8; i++) { const u = i / 8; c.lineTo(42 * u, -6 + 3 * u + Math.sin(ft * 1.3 + u * 5 + k) * 4 * u * fl); } for (let i = 8; i >= 0; i--) { const u = i / 8; c.lineTo(42 * u, 6 - 3 * u + Math.sin(ft * 1.3 + u * 5 + k) * 4 * u * fl); } c.closePath(); c.fill();
+    c.restore();
+  }
   c.fillStyle = '#f2831a'; circ(c, 36, -24, 17.5);
+  c.fillStyle = '#06124a'; c.beginPath(); c.ellipse(31, -10, 17, 9, -.4, 0, TAU); c.fill();
+  c.fillStyle = '#1f5ae0'; c.beginPath(); c.ellipse(31, -10, 15, 7, -.4, 0, TAU); c.fill();
+  c.fillStyle = '#ffc21f'; c.beginPath(); c.ellipse(31, -7.5, 13, 2.6, -.4, 0, TAU); c.fill();
   c.fillStyle = '#2b1608'; poly(c, [[48, -31], [80, -25], [110, -10], [108, -6], [78, -17], [49, -19]]);
-  c.fillStyle = '#fff7e0'; circ(c, 42, -28, 4.6); c.fillStyle = '#100804'; circ(c, 43.6, -28, 2.5);
+  const blink = st.blink ?? 0;
+  c.fillStyle = '#fff7e0'; ell(c, 42, -28, 6.6, 6.6 * (1 - blink * .9));
+  if (blink < .6) { c.fillStyle = '#100804'; circ(c, 43.8, -28, 3.9); c.fillStyle = '#ffffff'; circ(c, 45.2, -29.8, 1.4); }
   wing(a, false);
   c.restore();
 }
@@ -325,7 +338,7 @@ function strip(c, cx, cy, w, h, text, p, px = 58, id = text) {
   c.fillStyle = CREAM; c.fillRect(x0, cy - h / 2, rw, h);
   c.fillStyle = '#e8b54a'; c.fillRect(x0, cy + h / 2 - 7, rw, 7);
   c.save(); c.beginPath(); c.rect(x0, cy - h / 2, rw, h); c.clip();
-  c.fillStyle = INK; c.font = `700 ${px}px Kufi`; c.direction = 'rtl'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = INK; c.font = `700 ${px * .92}px Play`; c.direction = 'rtl'; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText(text, cx, cy + 2); c.restore();
   if (p >= 1) { const m = curM, [ax, ay] = [m[0] * (cx - w / 2) + m[2] * (cy - h / 2) + m[4], m[1] * (cx - w / 2) + m[3] * (cy - h / 2) + m[5]], [bx, by] = [m[0] * (cx + w / 2) + m[2] * (cy + h / 2) + m[4], m[1] * (cx + w / 2) + m[3] * (cy + h / 2) + m[5]]; TXT.push({ id, text, x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) }); }
 }
@@ -335,7 +348,7 @@ const VO1 = { h1: .6, h2: 5.7, y1: 9.9, y2: 14.3, y3: 16.9, y4: 20.9, m1: 25.2, 
 const VO = VO1;
 const SUB_SKIP = new Set(['m2', 'm3', 'd1', 'd3']);
 let DURV = {}, LINES = [], WARP = [[0, 0], [74, 74]], VON = {};
-let DUR = 74.0;
+let DUR = 74.0, INTRO = 4.2;
 // new time → design time (piecewise linear through the voice anchors)
 function pw(keys, x) { if (x <= keys[0][0]) return keys[0][1] + (x - keys[0][0]); for (let i = 0; i < keys.length - 1; i++) { const [a0, b0] = keys[i], [a1, b1] = keys[i + 1]; if (x <= a1) return b0 + (b1 - b0) * (x - a0) / (a1 - a0); } const [a, b] = keys[keys.length - 1]; return b + (x - a); }
 const warp = t => pw(WARP, t), unwarp = t => pw(WARP.map(([a, b]) => [b, a]), t);
@@ -682,16 +695,17 @@ function crowd(t) {
 }
 
 // K — the title
-function title(t) {
-  const u = seg(t, 68.2, 74);
+function title(tq) {
+  const t = tq - TOFF, u = seg(t, 68.2, 74);
   cam = { x: lerp(0, -60, u), y: lerp(0, -20, u), zoom: lerp(1.0, 1.06, u), rot: 0 }; const [hx, hy] = hand(t); cam.x += hx; cam.y += hy;
-  const off = 1 - ss(seg(t, 73.2, 74));
+  const off = 1 - ss(seg(t, 74.6, 75.4));
   LIGHT = { ...toScreenL(.9, 0, -120), r: 1200, amt: off, col: '#ffcd45' };
   layer({ z: 1, shadow: 0, rim: false, flush: true, paint: c => { sky(c, NIGHT.sky0, NIGHT.sky1, -650, 450); stars(c, 90, 91, -2000, 2000, -700, 200, t); moon(c, 0, -120, 300, off); } });
   layer({ z: .6, col: NIGHT.far, trans: .8, paint: c => { cloud(c, -700 + u * 80, 330, 1.6); cloud(c, 760 - u * 70, 360, 1.8); } });
   layer({ z: .15, screen: true, shadow: .55, sd: 1.5, paint: c => {
     c.save(); c.translate(W / 2, 0); c.rotate(-.01);
-    strip(c, 0, 430, 900, 170, 'حكايات هدهود', seg(t, 68.4, 69.2), 108, 'title');
+    const lp = seg(t, 68.4, 68.85); if (lp > 0) logoBadge(c, 0, 430, back(lp, 2.6) * .95, .02 * Math.sin(t * 2));
+    if (lp >= 1) TXT.push({ id: 'title', text: 'حكايات هدهود', x0: W / 2 - 430, y0: 345, x1: W / 2 + 430, y1: 515 });
     c.restore(); c.save(); c.translate(W / 2 + 40, 0); c.rotate(.008);
     strip(c, 0, 615, 760, 108, 'الحلقة ١ · أُوَيس القَرَني', seg(t, 69.0, 69.7), 62, 'subtitle');
     c.restore();
@@ -701,6 +715,98 @@ function title(t) {
   layer({ z: 0, col: NIGHT.front, trans: .03, paint: c => { ridge(c, -3000, 3000, 470, 50, 7.7, .003); } });
   bloom(off);
 }
+
+// Q — explorer's quiz: two paper cards, a 3-2-1, the answer lights up
+const TOFF = 10.4;
+function card(c, cx, cy, w, h, text, pop, glowA, dim) {
+  c.save(); c.translate(cx, cy); const k = .2 + .8 * back(clamp(pop, 0, 1), 2.2); c.scale(k, k); c.globalAlpha = clamp(pop * 3, 0, 1);
+  c.fillStyle = mix(CREAM, '#6d7fb8', dim); c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, 26); c.fill();
+  c.fillStyle = mix('#ffc21f', '#4a5c94', dim); c.beginPath(); c.roundRect(-w / 2, h / 2 - 16, w, 16, [0, 0, 26, 26]); c.fill();
+  if (glowA > 0) { c.lineWidth = 10; c.strokeStyle = rgba('#ffd84a', glowA); c.beginPath(); c.roundRect(-w / 2 - 8, -h / 2 - 8, w + 16, h + 16, 32); c.stroke(); }
+  c.fillStyle = mix(INK, '#2a3466', dim); c.font = '700 92px Play'; c.direction = 'rtl'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 0, 4);
+  c.restore();
+}
+function quiz(t) {
+  cam = { x: 0, y: 0, zoom: lerp(1, 1.06, seg(t, 68.2, 79.2)), rot: 0 }; const [hx, hy] = hand(t); cam.x += hx; cam.y += hy;
+  LIGHT = { ...toScreenL(.9, 0, -150), r: 1300, amt: 1, col: '#ffcd45' };
+  layer({ z: 1, shadow: 0, rim: false, flush: true, paint: c => { sky(c, NIGHT.sky0, NIGHT.sky1, -650, 450); stars(c, 90, 51, -2000, 2000, -700, 300, t); moon(c, 520, -330, 120); } });
+  layer({ z: .6, col: NIGHT.far, trans: .8, paint: c => { cloud(c, -760 + t * 10, 380, 1.6); cloud(c, 760 - t * 9, 400, 1.8); } });
+  const ans = seg(t, 75.4, 75.75);
+  layer({ z: .15, screen: true, shadow: .55, sd: 1.5, paint: c => {
+    c.save(); c.translate(W / 2, 0); c.rotate(-.012);
+    strip(c, 0, 165, 1080, 128, 'من أين كان أُوَيس؟', seg(t, 68.6, 69.3), 76, 'quizq'); c.restore();
+    const bob = k => 6 * Math.sin(t * 2.2 + k);
+    card(c, W / 2 + 400, 560 + bob(0) - 26 * ans, 470, 250, 'اليَمَن', seg(t, 70.0, 70.5), ans * (.7 + .3 * Math.sin(t * 9)), 0);
+    card(c, W / 2 - 400, 560 + bob(2), 470, 250, 'مِصر', seg(t, 70.4, 70.9), 0, ans * .75);
+    // 3-2-1 badges
+    [['٣', 72.7], ['٢', 73.5], ['١', 74.3]].forEach(([n, t0], i) => {
+      const p = seg(t, t0, t0 + .3), out = seg(t, 75.2, 75.5); if (p <= 0 || out >= 1) return;
+      c.save(); c.translate(W / 2 - (i - 1) * 120, 860); const k = back(p, 3) * (1 - out); c.scale(k, k);
+      c.fillStyle = GOLD; circ(c, 0, 0, 46); c.fillStyle = '#06124a'; c.font = '700 62px Play'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(n, 0, 2); c.restore();
+    });
+    // Hudhud between the cards: thinks (head tilt), then cheers
+    const think = seg(t, 72.4, 75.3), cheer = seg(t, 75.4, 78.4);
+    const jump = cheer > 0 ? Math.abs(Math.sin(cheer * Math.PI * 3)) * 60 * (1 - cheer) : 0;
+    const arrive = eio(seg(t, 68.2, 69.4));
+    hudhud(c, { x: lerp(-200, W / 2 - 10, arrive), y: lerp(200, 650, arrive) - jump, s: 1.25, dir: 1, ph: t * 3.2, fa: arrive < 1 ? 1 : (cheer > 0 ? .6 : 0), perch: arrive >= 1 && cheer <= 0,
+      crest: cheer > 0 ? back(seg(t, 75.4, 75.7), 3) : lerp(.2, .5, think), tilt: arrive < 1 ? .15 : -.12 * Math.sin(think * Math.PI * 4) * (think > 0 && think < 1 ? 1 : 0), blink: blinkAt(t, [70.9, 73.9, 76.8]) });
+  } });
+  if (ans > 0) { const [sx, sy] = [W / 2 + 400, 534]; glow(c => { c.save(); c.translate(sx, sy); for (let i = 0; i < 14; i++) { c.rotate(TAU / 14); c.fillRect(0, -9, 360 * eo(seg(t, 75.4, 76.2)), 18); } c.restore(); }, .5 * (1 - seg(t, 76.2, 77.4)), '#ffd84a'); }
+  layer({ z: 0, col: NIGHT.front, trans: .03, paint: c => { ridge(c, -3000, 3000, 470, 50, 7.7, .003); } });
+  bloom();
+}
+// ───────── INTRO: the show's 4-second sting (same every episode) ─────────
+function logoBadge(c, x, y, k, rot = 0) {
+  c.save(); c.translate(x, y); c.rotate(rot); c.scale(k, k);
+  c.fillStyle = '#06124a'; c.beginPath(); c.roundRect(-470, -105, 940, 210, 60); c.fill();
+  c.fillStyle = '#ffc21f'; c.beginPath(); c.roundRect(-455, -92, 910, 184, 50); c.fill();
+  c.font = '150px Logo'; c.direction = 'rtl'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.lineJoin = 'round'; c.lineWidth = 16; c.strokeStyle = '#fff6e2'; c.strokeText('حكايات هدهود', 0, 12);
+  c.fillStyle = '#0d2672'; c.fillText('حكايات هدهود', 0, 12);
+  c.restore();
+}
+const IH = () => [W / 2, H * .43];
+function intro(t) {
+  T = t; cam = { x: 0, y: 0, zoom: 1, rot: 0 }; LIGHT = { x: W / 2, y: H * .42, r: 1100, amt: 1, col: '#ffd24a' };
+  const rays = eo(seg(t, 0, .8));
+  layer({ z: 1, screen: true, shadow: 0, rim: false, paint: c => {
+    const g = c.createRadialGradient(W / 2, H * .45, 0, W / 2, H * .45, W * .7); g.addColorStop(0, '#2f74e6'); g.addColorStop(.55, '#1648c0'); g.addColorStop(1, '#06124a');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.save(); c.translate(W / 2, H * .45); c.rotate(t * .35); c.fillStyle = 'rgba(255,214,74,.16)';
+    for (let i = 0; i < 16; i++) { c.rotate(TAU / 16); c.beginPath(); c.moveTo(0, 0); c.lineTo(1500 * rays, -95 * rays); c.lineTo(1500 * rays, 95 * rays); c.closePath(); c.fill(); }
+    c.restore();
+    stars(c, 60, 21, 0, W, 0, H * .9, t);
+  } });
+  // paper clouds slide in from both sides
+  const cl = eio(seg(t, .05, .75));
+  layer({ z: .5, screen: true, col: '#3d86ff', trans: .6, shadow: .5, paint: c => { cloud(c, lerp(-500, 230, cl), H * .86, 1.7); cloud(c, lerp(W + 500, W - 250, cl), H * .9, 1.9); } });
+  const [cx, cy] = IH(), fin = eio(seg(t, 0, .95)), land = t >= .95;
+  layer({ z: .1, screen: true, shadow: .55, sd: 1.8, paint: c => {
+    // logo badge
+    const lp = seg(t, 1.2, 1.6), k = back(lp, 2.6);
+    if (lp > 0) {
+      logoBadge(c, W / 2, H * .74, k, -.025 + .02 * Math.sin(t * 2));
+      if (lp >= 1) TXT.push({ id: 'logo', text: 'حكايات هدهود', x0: W / 2 - 455, y0: H * .74 - 92, x1: W / 2 + 455, y1: H * .74 + 92 });
+    }
+    c.save(); c.translate(W / 2, 0); c.rotate(.015);
+    strip(c, 0, H * .74 + 150, 520, 74, 'مع هدهود المستكشف', seg(t, 1.75, 2.15), 44, 'tag'); c.restore();
+    // Hudhud swoops in on an arc and lands; crest pops; blinks
+    const x = lerp(-250, cx, fin), y = lerp(H + 150, cy, fin) - Math.sin(fin * Math.PI) * 260, bounce = land ? Math.sin(seg(t, .95, 1.25) * Math.PI) * 18 : 0;
+    hudhud(c, { x, y: y + bounce, s: lerp(1.2, 2.6, fin), dir: 1, ph: t * 4.2, fa: land ? 0 : 1, perch: land, tt: t,
+      crest: land ? back(seg(t, 1.0, 1.25), 3.2) - .25 * Math.sin(seg(t, 3.0, 3.25) * Math.PI) : .2, tilt: land ? -.08 * Math.sin(seg(t, 2.2, 2.9) * TAU) : -.3 * (1 - fin), blink: blinkAt(t, [2.55]) });
+  } });
+  // sparkle ring when the crest pops
+  const sp = seg(t, 1.0, 1.7);
+  if (sp > 0 && sp < 1) { curM = [1, 0, 0, 1, 0, 0]; glow(c => { for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + .2, r = 160 + 260 * eo(sp); c.beginPath(); c.arc(cx + 60 + Math.cos(a) * r, cy - 90 + Math.sin(a) * r * .8, 12 * (1 - sp), 0, TAU); c.fill(); } }, 1, '#fff0a0'); }
+  bloom();
+  // iris closes on Hudhud's head
+  const ir = eio(seg(t, 3.45, INTRO - .05));
+  if (ir > 0) { const r = lerp(Math.hypot(W, H), 0, ir); OUT.save(); OUT.fillStyle = '#000'; OUT.beginPath(); OUT.rect(0, 0, W, H); OUT.arc(cx + 70, cy - 60, Math.max(r, .1), 0, TAU, true); OUT.fill('evenodd'); OUT.restore(); }
+}
+const INTRO_EV = [{ t: 0, type: 'riser' }, { t: .62, type: 'whoosh', v: .7 }, { t: .95, type: 'land' }, { t: 1.0, type: 'jingle' }, { t: 1.02, type: 'crest', v: 1 },
+  { t: 1.22, type: 'pop' }, { t: 1.75, type: 'strip', v: .7 }, { t: 2.5, type: 'chirp' }, { t: 3.45, type: 'iris' }];
+for (let t = 0, prev = 0; t < .95; t += 1 / 240) { const f = (t * 4.2) % 1; if (prev < .25 && f >= .25) INTRO_EV.push({ t: +t.toFixed(3), type: 'flap', v: 1 }); prev = f; }
+const blinkAt = (t, ts) => ts.reduce((b, t0) => Math.max(b, 1 - Math.abs(t - t0) / .09), 0);
 
 // shot schedule (t0, t1, draw, fade-in)
 shot(0, 5.9, t => twoWindows(t, false), 0);
@@ -714,7 +820,8 @@ shot(45.8, 49.8, gate, .5);
 shot(49.6, 54.0, meeting, .25);
 shot(53.6, 58.9, crowd, .5);
 shot(58.6, 68.6, t => twoWindows(t, true), .6);
-shot(68.2, 74.0, title, .5);
+shot(68.2, 79.2, quiz, .5);
+shot(78.6, 85.8, title, .5);
 
 // ───────── subtitles ─────────
 function cues() {
@@ -732,12 +839,12 @@ function subtitles(t) {
   for (const q of CUES) {
     if (t < q.t0 - .15 || t > q.t1 + .15) continue;
     const a = Math.min(ss(seg(t, q.t0 - .15, q.t0 + .05)), 1 - ss(seg(t, q.t1 - .05, q.t1 + .15)));
-    const c = OUT; c.save(); c.globalAlpha = a; c.font = '700 50px Amiri'; c.direction = 'rtl'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    const c = OUT; c.save(); c.globalAlpha = a; c.font = '800 52px Round'; c.direction = 'rtl'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
     const w = c.measureText(q.text).width;
     const g = c.createLinearGradient(0, H - 150, 0, H); g.addColorStop(0, 'rgba(2,6,24,0)'); g.addColorStop(.5, 'rgba(2,6,24,.55)'); g.addColorStop(1, 'rgba(2,6,24,.55)');
     c.fillStyle = g; c.fillRect(W / 2 - w / 2 - 60, H - 150, w + 120, 150);
     c.shadowColor = 'rgba(0,0,0,.8)'; c.shadowBlur = 10; c.shadowOffsetY = 2;
-    c.fillStyle = '#fff4dc'; c.fillText(q.text, W / 2, H - 62); c.restore();
+    c.lineJoin = 'round'; c.lineWidth = 9; c.strokeStyle = '#06124a'; c.strokeText(q.text, W / 2, H - 58); c.shadowColor = 'transparent'; c.fillStyle = '#ffffff'; c.fillText(q.text, W / 2, H - 58); c.restore();
   }
 }
 
@@ -749,7 +856,9 @@ function vignette() {
 function drawShot(s, t) { Gx.clearRect(0, 0, W / Q, H / Q); s.f(t); }
 window.DUR = DUR;
 window.render = tn => {
-  const t = warp(tn); T = t; TXT = [];
+  TXT = [];
+  if (tn < INTRO) { OUT = MAIN; MAIN.setTransform(1, 0, 0, 1, 0, 0); MAIN.fillStyle = '#000'; MAIN.fillRect(0, 0, W, H); Gx.clearRect(0, 0, W / Q, H / Q); intro(tn); OUT = MAIN; vignette(); return; }
+  const t = warp(tn - INTRO); T = t;
   const act = SHOTS.filter(s => t >= s.t0 && t < s.t1);
   OUT = MAIN; MAIN.setTransform(1, 0, 0, 1, 0, 0); MAIN.globalAlpha = 1; MAIN.fillStyle = '#000'; MAIN.fillRect(0, 0, W, H);
   act.forEach((s, i) => {
@@ -768,7 +877,7 @@ function hudEvents() {
     [5.6, 7.3, t => t * (t > 6.05 ? 2.6 : 3.4), () => 1], [7.3, 9.2, t => t * 3.4, () => 1],
     [9.05, 14.4, t => t * 3.2, () => 1], [14.2, 15.4, t => t * 3.3, () => 1], [21.6, 24.6, t => t * 3.3, () => 1],
     [24.6, 30.2, t => t * 3.1, () => 1], [42.0, 46.1, t => t * 3.1, () => 1], [57.4, 58.8, t => t * 3.6, () => 1],
-    [61.6, 64.3, t => t * 3.1, () => 1], [69.6, 70.6, t => t * 3.2, () => 1], [38.3, 40.6, t => t * 4, () => 1]];
+    [61.6, 64.3, t => t * 3.1, () => 1], [80.0, 81.0, t => t * 3.2, () => 1], [68.2, 69.4, t => t * 3.2, () => 1], [75.4, 78.4, t => t * 3.2, () => 1], [38.3, 40.6, t => t * 4, () => 1]];
   for (const [a, b, ph] of tracks) { let prev = null; for (let t = a; t < b; t += 1 / 240) { const f = ph(t) % 1; if (prev !== null && prev < .25 && f >= .25) ev.push({ t: +t.toFixed(3), type: 'flap', v: .8 }); prev = f; } }
   return ev;
 }
@@ -785,10 +894,12 @@ const FIXED = [
   { t: 21.6, type: 'takeoff' }, { t: 21.5, type: 'whoosh', v: .7 }, { t: 30.2, type: 'land' }, { t: 30.45, type: 'strip' }, { t: 30.5, type: 'crest', v: .6 }, { t: 32.75, type: 'strip' },
   { t: 37.3, type: 'slide', v: .8 }, { t: 38.15, type: 'pin' }, { t: 38.3, type: 'route', d: 2.3 }, { t: 38.5, type: 'pin' }, { t: 39.65, type: 'strip' }, { t: 40.6, type: 'crest', v: .6 },
   { t: 46.35, type: 'strip' }, { t: 49.0, type: 'lampoff' }, { t: 50.38, type: 'burst' }, { t: 50.4, type: 'crest', v: .7 }, { t: 52.3, type: 'cloth' },
-  { t: 60.9, type: 'thread', d: 1.7 }, { t: 64.3, type: 'land' }, { t: 68.02, type: 'crest', v: 1 }, { t: 68.4, type: 'strip', v: 1 }, { t: 69.0, type: 'strip' }, { t: 70.6, type: 'land' }, { t: 70.62, type: 'crest', v: .7 }, { t: 73.2, type: 'lampoff' }];
+  { t: 60.9, type: 'thread', d: 1.7 }, { t: 64.3, type: 'land' }, { t: 68.3, type: 'whoosh', v: .6 }, { t: 68.6, type: 'strip', v: 1 }, { t: 69.4, type: 'land' }, { t: 70.0, type: 'pop' }, { t: 70.4, type: 'pop' },
+  { t: 72.7, type: 'tick' }, { t: 73.5, type: 'tick' }, { t: 74.3, type: 'tick' }, { t: 75.4, type: 'correct' }, { t: 75.42, type: 'crest', v: 1 },
+  { t: 78.6, type: 'whoosh', v: .5 }, { t: 78.8, type: 'pop' }, { t: 79.4, type: 'strip' }, { t: 81.0, type: 'land' }, { t: 81.02, type: 'crest', v: .7 }, { t: 85.0, type: 'lampoff' }];
 const BEDS = [   // ambience: [type, t0, t1]
   ['wind', 0, 9.4], ['crickets', 8.6, 24.9], ['wind', 9.0, 24.9], ['palms', 24.0, 37.7], ['murmur', 24.6, 37.7], ['paper', 37.2, 42.3],
-  ['desert', 41.6, 49.4], ['murmur', 45.8, 49.2], ['night', 50.4, 54.0], ['murmur', 53.6, 58.9], ['wind', 58.6, 64.6], ['wind', 65.3, 74]];
+  ['desert', 41.6, 49.4], ['murmur', 45.8, 49.2], ['night', 50.4, 54.0], ['murmur', 53.6, 58.9], ['wind', 58.6, 64.6], ['wind', 65.3, 68.6], ['crickets', 68.2, 85.8]];
 function stepEvents() {
   const ev = [];
   for (let t = 42.0; t < 49.4; t += 1 / 0.62 / 4) ev.push({ t: +t.toFixed(3), type: 'camel' });
@@ -802,16 +913,42 @@ function stepEvents() {
   DURV = await (await fetch('voice/dur.json')).json();
   LINES = await (await fetch('voice/lines.json')).json();
   const TM = await (await fetch('voice/timing.json')).json();
-  WARP = TM.warp; VON = TM.starts; DUR = TM.dur; window.DUR = DUR;
+  WARP = TM.warp; VON = TM.starts; DUR = TM.dur; INTRO = TM.intro ?? 0; window.DUR = DUR;
   CUES = cues();
-  await Promise.all([document.fonts.load('700 50px Amiri', 'أويس'), document.fonts.load('700 60px Kufi', 'هدهود')]);
+  await Promise.all([document.fonts.load('60px Logo', 'هدهود'), document.fonts.load('700 60px Play', 'هدهود'), document.fonts.load('800 52px Round', 'أويس')]);
   await document.fonts.ready;
   const keepCam = cam;
   window.EV = [...FIXED, ...hudEvents(), ...lightEvents(), ...stepEvents(),
     ...BEDS.map(([type, t0, t1]) => ({ t: t0, type: 'bed', bed: type, t1 })),
-  ].map(e => ({ ...e, t: +unwarp(e.t).toFixed(3), ...(e.t1 != null ? { t1: +unwarp(e.t1).toFixed(3) } : {}) }))
+  ].map(e => ({ ...e, t: +(unwarp(e.t) + INTRO).toFixed(3), ...(e.t1 != null ? { t1: +(unwarp(e.t1) + INTRO).toFixed(3) } : {}) }))
+   .concat(INTRO_EV)
    .concat(Object.entries(VON).map(([id, t]) => ({ t, type: 'voice', id }))).sort((a, b) => a.t - b.t);
   window.CUES = CUES;
   cam = keepCam;
   window.READY = true;
 })();
+
+// ───────── character sheet: window.sheet() draws Hudhud's model sheet on the main canvas ─────────
+window.sheet = () => {
+  const c = MAIN; c.setTransform(1, 0, 0, 1, 0, 0); T = 1.3;
+  const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1f5ae0'); g.addColorStop(1, '#06124a'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  c.fillStyle = 'rgba(255,214,74,.08)'; c.save(); c.translate(W * .3, H * .55); for (let i = 0; i < 16; i++) { c.rotate(TAU / 16); c.beginPath(); c.moveTo(0, 0); c.lineTo(1600, -90); c.lineTo(1600, 90); c.fill(); } c.restore();
+  c.globalAlpha = .05; c.fillStyle = grainPat; c.fillRect(0, 0, W, H); c.globalAlpha = 1;
+  logoBadge(c, W - 470, 120, .62, -.02);
+  c.font = '700 64px Play'; c.direction = 'rtl'; c.textAlign = 'right'; c.fillStyle = '#fff0c8'; c.fillText('هدهود المستكشف', W - 90, 300);
+  c.font = '600 32px Round'; c.fillStyle = '#ffd84a';
+  ['طائر الهدهد · دليل الأطفال في كل حكاية', 'تاجه يتفتّح حين يكتشف شيئًا جديدًا', 'وشاحه الأزرق والذهبي: ألوان القناة', 'عبارته: «هيّا نطير!»'].forEach((l, i) => c.fillText('• ' + l, W - 90, 370 + i * 54));
+  const shadow = (x, y, w) => { c.fillStyle = 'rgba(0,0,20,.35)'; c.beginPath(); c.ellipse(x, y, w, w * .16, 0, 0, TAU); c.fill(); };
+  const pose = (x, y, s, st, label) => { hudhud(c, { x, y, s, dir: 1, ph: .3, fa: 0, crest: .2, perch: true, tt: 1.3, ...st }); c.font = '700 34px Play'; c.textAlign = 'center'; c.fillStyle = '#fff0c8'; c.fillText(label, x + 10, y + 110); };
+  shadow(470, 640, 210); pose(450, 540, 3.4, { crest: 1 }, '');
+  c.font = '700 40px Play'; c.textAlign = 'center'; c.fillStyle = '#fff0c8'; c.fillText('التاج مفتوح', 470, 735);
+  shadow(330, 935, 90); pose(310, 890, 1.5, { crest: .05 }, 'هادئ');
+  pose(680, 860, 1.5, { fa: 1, ph: .05, perch: false, tilt: -.15, crest: .5 }, 'يطير');
+  shadow(1030, 935, 90); pose(1010, 880, 1.5, { blink: 1, crest: 1, tilt: -.2 }, 'يغمز');
+  // palette
+  [['#f2831a', 'ريش'], ['#ffa418', 'تاج'], ['#1f5ae0', 'وشاح'], ['#ffc21f', 'ذهبي'], ['#0d2672', 'ليل'], ['#fff0c8', 'ورق']].forEach(([col, n], i) => {
+    const x = W - 130 - i * 112, y = 760; c.fillStyle = '#06124a'; c.beginPath(); c.arc(x, y, 46, 0, TAU); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(x, y, 40, 0, TAU); c.fill();
+    c.font = '600 26px Round'; c.textAlign = 'center'; c.fillStyle = '#fff0c8'; c.fillText(n, x, y + 88);
+  });
+  c.font = '700 30px Play'; c.textAlign = 'right'; c.fillStyle = 'rgba(255,240,200,.7)'; c.fillText('ألوان حكايات هدهود', W - 90, 680);
+};

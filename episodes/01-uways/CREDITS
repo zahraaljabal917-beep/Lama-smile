@@ -1,6 +1,10 @@
 حكايات هدهود · الحلقة ١: أويس القرني
 Style: Paper-cut Lightbox, from the Lemo-Opuscar style library (github.com/lemomo-ai/lemo-opuscar), drawn in code.
+Mascot: هدهود المستكشف (Hudhud the explorer), drawn in code for this series.
 Voice: Microsoft edge-tts neural voice ar-YE-SalehNeural (generated speech; check Microsoft's terms before commercial use).
-Fonts: Amiri (OFL 1.1), Reem Kufi (OFL 1.1), Google Fonts.
-Sound effects: synthesised in code (no samples). No music.
+Fonts (all SIL Open Font License 1.1, Google Fonts): Lalezar (logo), Marhey (titles and cards), Baloo Bhaijaan 2 (subtitles).
+Sound effects: recordings from the vidIQ sound-effects library (downloaded through the vidIQ connector) — wing flaps, paper,
+  whooshes, sparkles, desert wind, night crickets, crowd murmur, footsteps on sand, water pour, fire, bird chirp, map pin, pop.
+  Layered with sounds synthesised in code. Check vidIQ's terms for the library before publishing.
+Sonic logo (the 2-second intro tone): synthesised in code for this series. No other music.
 Story source: Sahih Muslim, hadith 2542 (Uways al-Qarani).

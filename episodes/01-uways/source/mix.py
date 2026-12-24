@@ -1,4 +1,5 @@
-"""Sound for حكايات هدهود · أويس القرني: no music (the brief), voice + ambience + foley, all synthesised.
+"""Sound for حكايات هدهود · أويس القرني: no music (the brief). Voice + ambience + foley:
+recorded effects from vidIQ's sound library (sfx/) layered with sounds synthesised here, plus the show's short sonic logo.
 Reads events.json (exported from the page) and voice/*.wav, writes out/mix.wav (48 kHz stereo)."""
 import os, sys, json
 import numpy as np, soundfile as sf, soxr
@@ -65,12 +66,66 @@ def camel(v=.5):
     return fade(x) * v
 def bell(f): d = 1.0; return fade((sine(f, d) + .6 * sine(f * 2.4, d) + .3 * sine(f * 3.9, d)) * np.exp(-t_(d) / .35)) * .25
 def step(v=.6): d = .18; return fade(lp(noise(d), 500) * np.exp(-t_(d) / .03) * 2 + bp(noise(d), 1500, 5000) * np.exp(-t_(d) / .02) * .4) * v
+# ── recorded effects ──
+SFXD = os.path.join(HERE, 'sfx'); _cache = {}
+def smp(name):
+    if name not in _cache:
+        y, sr = sf.read(os.path.join(SFXD, name + '.wav'), dtype='float32')
+        y = y.mean(1) if y.ndim > 1 else y
+        if sr != SR: y = soxr.resample(y, sr, SR)
+        _cache[name] = y / max(1e-9, np.abs(y).max())
+    return _cache[name]
+def speed(x, k): return soxr.resample(x, SR, int(SR / k)) if k != 1 else x
+def onsets(name, thr=.35, gap=.12):
+    y = smp(name); e = np.convolve(np.abs(y), np.ones(240) / 240, 'same'); th = e.max() * thr; out = []; i = 0
+    while i < len(e):
+        if e[i] > th: out.append(max(0, i - int(.01 * SR))); i += int(gap * SR)
+        else: i += 1
+    return out
+FLAPS = onsets('flap'); SANDS = onsets('sand', .3, .2)
+def slice_(name, i0, d): x = smp(name)[i0:i0 + int(d * SR)].copy(); return fade(x, .003, min(.04, d / 3))
+def flap_rec(v=1): return slice_('flap', int(rng.choice(FLAPS)), .16) * v
+def sand_rec(v=1, k=1): return speed(slice_('sand', int(rng.choice(SANDS)), .26), k) * v
+def pick(*names): return smp(str(rng.choice(names)))
+def mallet(f, d=.9):
+    t = t_(d); return fade((np.sin(2 * np.pi * f * t) + .35 * np.sin(2 * np.pi * f * 4.0 * t) * np.exp(-t / .03) + .2 * np.sin(2 * np.pi * f * 2 * t)) * np.exp(-t / .28), .001, .1)
+def jingle():
+    """the show's sonic logo: three quick mallet notes up to a ringing fourth, sparkle on top"""
+    d = 2.2; x = np.zeros(len(t_(d)))
+    for f, st, a in [(783.99, 0, .7), (1046.5, .12, .75), (1318.5, .24, .8), (1567.98, .40, 1.0)]:
+        m = mallet(f, 1.6 if f > 1500 else .7); i = int(st * SR); x[i:i + len(m)] += m[:len(x) - i] * a
+    sp = pick('sparkle', 'twinkle') * .5; i = int(.38 * SR); x[i:i + len(sp)] += sp[:len(x) - i]
+    return x * .6
+def correct():
+    d = 2.0; x = np.zeros(len(t_(d)))
+    for f, st in [(1046.5, 0), (1567.98, .1), (2093, .2)]:
+        m = mallet(f, .8); i = int(st * SR); x[i:i + len(m)] += m[:len(x) - i] * .6
+    md = smp('magicdust') * .8; x[:len(md)] += md[:len(x)]
+    ch = smp('chirp') * .8; i = int(.35 * SR); x[i:i + len(ch)] += ch[:len(x) - i]
+    return x
+def woodtick(): d = .18; t = t_(d); return fade((np.sin(2 * np.pi * 1250 * t) * .8 + np.sin(2 * np.pi * 2900 * t) * .3) * np.exp(-t / .025) + bp(noise(d), 2000, 6000) * np.exp(-t / .006) * .3)
+def lay(*parts):
+    n = max(len(p) for p, _ in parts); x = np.zeros(n)
+    for p, off in parts: i = int(off * SR); x[i:i + len(p)] += p[:n - i]
+    return x
+def loopbed(name, d, gain):
+    y = smp(name); n = len(t_(d)); out = np.zeros(n); xf = int(.8 * SR); hop = len(y) - xf; i = 0
+    w = np.ones(len(y)); w[:xf] = np.linspace(0, 1, xf); w[-xf:] = np.linspace(1, 0, xf)
+    while i < n: seg = (y * w)[:n - i]; out[i:i + len(seg)] += seg; i += hop
+    return out * gain
+
 # ── ambience beds ──
 def bedfade(x, a=.7, b=.7):
     n, m = int(a * SR), int(b * SR); x = x.copy(); x[:n] *= np.linspace(0, 1, n) ** 2; x[-m:] *= np.linspace(1, 0, m) ** 2; return x
 def lfo(d, f, depth, ph=0): return 1 - depth + depth * (.5 + .5 * np.sin(2 * np.pi * f * t_(d) + ph))
 def bed(kind, d):
-    if kind == 'wind': x = lp(brown(d), 500) * lfo(d, .13, .6) + bp(noise(d), 600, 1400) * lfo(d, .09, .8, 2) * .05; return norm(x) * db(-30)
+    if kind == 'wind': return loopbed('wind', d, db(-27))
+    if kind == 'desert': return loopbed('desert', d, db(-24))
+    if kind == 'crickets': return loopbed('crickets', d, db(-27))
+    if kind == 'murmur': return loopbed('murmur', d, db(-30))
+    if kind == 'palms': return loopbed('rustle', d, db(-33))
+    if kind == 'night': return loopbed('crickets', d, db(-34))
+    if kind == 'windsyn': x = lp(brown(d), 500) * lfo(d, .13, .6) + bp(noise(d), 600, 1400) * lfo(d, .09, .8, 2) * .05; return norm(x) * db(-30)
     if kind == 'desert': x = lp(brown(d), 700) * lfo(d, .17, .5) + bp(noise(d), 2500, 8000) * lfo(d, .23, .7) * .08; return norm(x) * db(-27)
     if kind == 'night': return norm(lp(brown(d), 300)) * db(-38)
     if kind == 'paper': return norm(bp(noise(d), 1500, 5000) * (np.abs(lp(noise(d), 4)) * 20).clip(0, 1)) * db(-40)
@@ -91,13 +146,14 @@ def bed(kind, d):
         return x / max(1e-9, np.abs(x).max()) * db(-34)
     return np.zeros(int(d * SR))
 
-SND = {'flap': lambda e: flap(e.get('v', .8)), 'crest': lambda e: crest(e.get('v', 1)), 'lampon': lambda e: lighton(.6), 'lighton': lambda e: lighton(.32),
-       'slide': lambda e: slide(.6, e.get('v', .8)), 'strip': lambda e: slide(.5, e.get('v', .8)), 'dive': lambda e: whoosh(.8, .9), 'wipe': lambda e: whoosh(.9, 1.0),
-       'whoosh': lambda e: whoosh(.6, e.get('v', .7)), 'takeoff': lambda e: whoosh(.4, .5), 'land': lambda e: land(.6), 'pour': lambda e: pour(e.get('d', 1.6)), 'tap': lambda e: tap(),
-       'pin': lambda e: pin(), 'route': lambda e: scratch(e.get('d', 2)), 'lampoff': lambda e: thump(.5, 55) + np.pad(shimmer(.6, 2000, 700, .4, 6), (0, int(.5 * SR) - int(.6 * SR)))[:int(.5 * SR)] if False else thump(.5, 55),
-       'burst': lambda e: burst(), 'cloth': lambda e: cloth(), 'thread': lambda e: shimmer(e.get('d', 1.7), 700, 3000, .7, 16), 'camel': lambda e: camel(.45), 'step': lambda e: step(e.get('v', .6))}
-GAIN = {'flap': db(-14), 'crest': db(-10), 'lampon': db(-16), 'lighton': db(-20), 'slide': db(-18), 'strip': db(-16), 'dive': db(-14), 'wipe': db(-13), 'whoosh': db(-16), 'takeoff': db(-18),
-        'land': db(-18), 'pour': db(-15), 'tap': db(-20), 'pin': db(-15), 'route': db(-22), 'lampoff': db(-14), 'burst': db(-9), 'cloth': db(-22), 'thread': db(-14), 'camel': db(-16), 'step': db(-20)}
+SND = {'flap': lambda e: flap_rec(e.get('v', .8)) + flap(.25)[:len(flap_rec())] if False else lay((flap_rec(e.get('v', .8)), 0), (flap(e.get('v', .8) * .3), 0)), 'crest': lambda e: lay((crest(e.get('v', 1)), 0), (smp('pop') * .35 * e.get('v', 1), 0)), 'lampon': lambda e: lay((smp('fire')[:int(1.6 * SR)] * .5, 0), (smp('sparkle') * .6, .05)), 'lighton': lambda e: lay((click() * .4, 0), (pick('twinkle', 'sparkle') * .35, 0)),
+       'slide': lambda e: smp('paper1') * e.get('v', .8), 'strip': lambda e: lay((pick('paper1', 'paper2') * e.get('v', .8), 0), (smp('pop') * .25, .05)), 'dive': lambda e: smp('flyby') * .9, 'wipe': lambda e: smp('reveal'),
+       'whoosh': lambda e: pick('feather', 'flyby') * e.get('v', .7), 'takeoff': lambda e: smp('feather') * .6, 'land': lambda e: land(.6), 'pour': lambda e: smp('pour')[:int(e.get('d', 1.6) * SR + .3 * SR)], 'tap': lambda e: tap(),
+       'pin': lambda e: smp('pin'), 'route': lambda e: scratch(e.get('d', 2)), 'lampoff': lambda e: thump(.5, 55) + np.pad(shimmer(.6, 2000, 700, .4, 6), (0, int(.5 * SR) - int(.6 * SR)))[:int(.5 * SR)] if False else thump(.5, 55),
+       'burst': lambda e: lay((burst(), 0), (smp('reveal') * .7, 0), (smp('magicdust') * .6, .15)), 'cloth': lambda e: cloth(), 'thread': lambda e: lay((shimmer(e.get('d', 1.7), 700, 3000, .5, 16), 0), (smp('magicdust') * .7, .1), (smp('twinkle') * .5, e.get('d', 1.7) * .7)), 'camel': lambda e: sand_rec(.55, .8), 'step': lambda e: sand_rec(e.get('v', .6)),
+       'riser': lambda e: smp('riser'), 'jingle': lambda e: jingle(), 'pop': lambda e: smp('pop'), 'chirp': lambda e: smp('chirp'), 'iris': lambda e: smp('reveal') * .6, 'tick': lambda e: woodtick(), 'correct': lambda e: correct()}
+GAIN = {'flap': db(-14), 'crest': db(-10), 'lampon': db(-16), 'lighton': db(-20), 'slide': db(-17), 'strip': db(-15), 'dive': db(-13), 'wipe': db(-13), 'whoosh': db(-15), 'takeoff': db(-18),
+        'land': db(-18), 'pour': db(-15), 'tap': db(-20), 'pin': db(-14), 'route': db(-24), 'lampoff': db(-14), 'burst': db(-9), 'cloth': db(-22), 'thread': db(-14), 'camel': db(-20), 'step': db(-20), 'riser': db(-16), 'jingle': db(-8), 'pop': db(-16), 'chirp': db(-14), 'iris': db(-16), 'tick': db(-12), 'correct': db(-10)}
 pan = lambda: float(rng.uniform(-.35, .35))
 nbell = 0
 for e in EV:
