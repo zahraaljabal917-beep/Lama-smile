@@ -11,7 +11,7 @@ build and render the full episode there. A real graphics card renders it far fas
 ## How to use it
 
 1. Install [Claude Code](https://claude.com/claude-code) on your computer (Node.js 18+ and git are needed too).
-2. Clone this repository and open a terminal in it: `git clone https://github.com/zahraaljabal917-beep/lama-smile && cd lama-smile`
+2. Clone this repository and open a terminal in it: `git clone -b claude/wizardly-curie-wmqgvr https://github.com/zahraaljabal917-beep/lama-smile && cd lama-smile` (this branch holds these files until pull request #2 is merged)
 3. Run `claude`, then paste the whole prompt below.
 
 ## The prompt
